@@ -72,6 +72,11 @@
       box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
     }
     
+    .input-error {
+      border-color: #e53935 !important;
+      box-shadow: 0 0 0 3px rgba(229, 57, 53, 0.12) !important;
+    }
+    
     input[type="color"] {
       height: 44px;
       cursor: pointer;
@@ -106,6 +111,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 1rem;
+      margin-bottom: 1.5rem;
     }
     
     .color-row > div {
@@ -225,12 +231,11 @@
       <div>
         <label for="lightColor">Color fondo</label>
         <input type="color" id="lightColor" value="#FFFFFF">
+        <div class="checkbox-row" style="margin: 0.5rem 0 0;">
+          <input type="checkbox" id="transparentBg">
+          <label for="transparentBg">Fondo transparente</label>
+        </div>
       </div>
-    </div>
-
-    <div class="checkbox-row">
-      <input type="checkbox" id="transparentBg">
-      <label for="transparentBg">Fondo transparente</label>
     </div>
 
     <label class="size-label">
@@ -253,21 +258,37 @@
       <button type="button" class="size-btn" data-size="500">L (500px)</button>
     </div>
     
+    <label class="size-label">
+      <span>Formato</span>
+    </label>
+    <div class="size-buttons">
+      <button type="button" class="size-btn format-btn active" data-format="png">PNG (recomendado)</button>
+      <button type="button" class="size-btn format-btn" data-format="svg" style="flex-direction: column; gap: 2px; line-height: 1.2;">
+        <span>SVG</span>
+        <span style="font-size: 10px; font-weight: 400; opacity: 0.7;">(curva)</span>
+      </button>
+      <button type="button" class="size-btn format-btn" data-format="pdf">PDF</button>
+      <button type="button" class="size-btn format-btn" data-format="jpg">JPG</button>
+    </div>
+    
     <div class="qr-preview">
       <div id="qrContainer"></div>
     </div>
     
     <div class="button-group">
       <button id="downloadBtn">
-        <span>⬇️</span> Descargar
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>
+        Descargar
       </button>
       <button id="copyBtn">
-        <span>📋</span> Copiar
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        <span id="copyBtnLabel">Copiar</span>
       </button>
     </div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script>
     let qrCode = null;
     
@@ -283,6 +304,8 @@
     const downloadBtn = document.getElementById('downloadBtn');
     const copyBtn = document.getElementById('copyBtn');
     const sizeButtons = document.querySelectorAll('[data-size]');
+    const formatButtons = document.querySelectorAll('[data-format]');
+    let currentFormat = 'png';
     
     function updateSizeButtons(size) {
       sizeButtons.forEach(btn => {
@@ -321,6 +344,25 @@
         currentPattern = btn.dataset.pattern;
         updatePatternButtons(currentPattern);
         generateQR();
+      });
+    });
+    
+    function updateFormatButtons(format) {
+      formatButtons.forEach(btn => {
+        if (btn.dataset.format === format) {
+          btn.classList.add('active');
+          btn.style.border = '2px solid #0066cc';
+        } else {
+          btn.classList.remove('active');
+          btn.style.border = '1px solid #ddd';
+        }
+      });
+    }
+    
+    formatButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFormat = btn.dataset.format;
+        updateFormatButtons(currentFormat);
       });
     });
     
@@ -375,7 +417,6 @@
       ctx.putImageData(imgData, 0, 0);
     }
     
-    qrText.addEventListener('input', generateQR);
     darkColor.addEventListener('change', generateQR);
     lightColor.addEventListener('change', generateQR);
     transparentBg.addEventListener('change', () => {
@@ -383,19 +424,95 @@
       generateQR();
     });
     
-    downloadBtn.addEventListener('click', () => {
-      const nameValue = qrName.value.trim();
-      if (!nameValue) {
-        alert('Ingresá un nombre para el archivo antes de descargar.');
-        qrName.focus();
-        return;
+    function validateFields() {
+      const textOk = qrText.value.trim().length > 0;
+      const nameOk = qrName.value.trim().length > 0;
+      qrText.classList.toggle('input-error', !textOk);
+      qrName.classList.toggle('input-error', !nameOk);
+      if (!textOk || !nameOk) {
+        const faltantes = [];
+        if (!textOk) faltantes.push('el texto/URL');
+        if (!nameOk) faltantes.push('el nombre del archivo');
+        alert('Falta completar: ' + faltantes.join(' y ') + '.');
+        const primerCampo = !textOk ? qrText : qrName;
+        try {
+          primerCampo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (e) {}
+        primerCampo.focus();
+        return false;
       }
+      return true;
+    }
+    
+    qrText.addEventListener('input', () => {
+      if (qrText.value.trim()) qrText.classList.remove('input-error');
+      generateQR();
+    });
+    qrName.addEventListener('input', () => {
+      if (qrName.value.trim()) qrName.classList.remove('input-error');
+    });
+    
+    function buildSvgString() {
+      const model = qrCode._oQRCode;
+      const nCount = model.getModuleCount();
+      const size = currentSize;
+      const cell = size / nCount;
+      const bg = lightColor.value;
+      const dark = darkColor.value;
+      let rects = '';
+      for (let row = 0; row < nCount; row++) {
+        for (let col = 0; col < nCount; col++) {
+          if (model.isDark(row, col)) {
+            rects += `<rect x="${(col * cell).toFixed(2)}" y="${(row * cell).toFixed(2)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" fill="${dark}"/>`;
+          }
+        }
+      }
+      const bgRect = transparentBg.checked ? '' : `<rect x="0" y="0" width="${size}" height="${size}" fill="${bg}"/>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${bgRect}${rects}</svg>`;
+    }
+    
+    function triggerDownload(href, filename) {
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = filename;
+      link.click();
+    }
+    
+    function getOpaqueCanvas(canvas) {
+      // JPG no soporta transparencia: compone sobre el color de fondo elegido (o blanco).
+      const out = document.createElement('canvas');
+      out.width = canvas.width;
+      out.height = canvas.height;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = transparentBg.checked ? '#ffffff' : lightColor.value;
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(canvas, 0, 0);
+      return out;
+    }
+    
+    downloadBtn.addEventListener('click', () => {
+      if (!validateFields()) return;
+      const fileName = qrName.value.trim() + '-hammer-estudio';
       const canvas = qrContainer.querySelector('canvas');
-      if (canvas) {
-        const link = document.createElement('a');
-        link.href = canvas.toDataURL('image/png');
-        link.download = nameValue + '-qr-hammer.png';
-        link.click();
+      if (!canvas) return;
+      
+      if (currentFormat === 'png') {
+        triggerDownload(canvas.toDataURL('image/png'), fileName + '.png');
+      } else if (currentFormat === 'jpg') {
+        const opaque = getOpaqueCanvas(canvas);
+        triggerDownload(opaque.toDataURL('image/jpeg', 0.95), fileName + '.jpg');
+      } else if (currentFormat === 'svg') {
+        const svgStr = buildSvgString();
+        const blob = new Blob([svgStr], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, fileName + '.svg');
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else if (currentFormat === 'pdf') {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: 'pt', format: [currentSize, currentSize] });
+        const imgData = transparentBg.checked ? getOpaqueCanvas(canvas).toDataURL('image/png') : canvas.toDataURL('image/png');
+        doc.addImage(imgData, 'PNG', 0, 0, currentSize, currentSize);
+        doc.save(fileName + '.pdf');
       }
     });
     
@@ -407,10 +524,10 @@
             new ClipboardItem({ 'image/png': blob })
           ]).then(() => {
             copyBtn.classList.add('success');
-            copyBtn.innerHTML = '<span>✓</span> Copiado';
+            document.getElementById('copyBtnLabel').textContent = 'Copiado';
             setTimeout(() => {
               copyBtn.classList.remove('success');
-              copyBtn.innerHTML = '<span>📋</span> Copiar';
+              document.getElementById('copyBtnLabel').textContent = 'Copiar';
             }, 2000);
           }).catch(() => {
             alert('No se pudo copiar. Probá descargar la imagen.');
@@ -422,6 +539,7 @@
     generateQR();
     updateSizeButtons(300);
     updatePatternButtons('M');
+    updateFormatButtons('png');
   </script>
 </body>
 </html>
