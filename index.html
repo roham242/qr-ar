@@ -78,6 +78,30 @@
       padding: 4px;
     }
     
+    input:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: -0.75rem 0 1.5rem;
+    }
+    
+    .checkbox-row input {
+      width: auto;
+      margin: 0;
+    }
+    
+    .checkbox-row label {
+      margin: 0;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    
     .color-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -191,7 +215,7 @@
     <textarea id="qrText" placeholder="Ingresá lo que quieras en el QR..."></textarea>
 
     <label for="qrName">Nombre del archivo</label>
-    <input type="text" id="qrName" placeholder="ej: mi-qr, promocion-tienda" value="qr-code" style="width: 100%; padding: 10px; margin-bottom: 1.5rem; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    <input type="text" id="qrName" placeholder="ej: mi-qr, promocion-tienda" style="width: 100%; padding: 10px; margin-bottom: 1.5rem; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
     
     <div class="color-row">
       <div>
@@ -204,13 +228,20 @@
       </div>
     </div>
 
-    <label for="errorCorrection">Patrón</label>
-    <select id="errorCorrection" style="width: 100%; padding: 10px; margin-bottom: 1.5rem; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
-      <option value="L">Más limpio - Menos abarrotado (L)</option>
-      <option value="M" selected>Equilibrio (M)</option>
-      <option value="Q">Robusto (Q)</option>
-      <option value="H">Muy robusto - Más denso (H)</option>
-    </select>
+    <div class="checkbox-row">
+      <input type="checkbox" id="transparentBg">
+      <label for="transparentBg">Fondo transparente</label>
+    </div>
+
+    <label class="size-label">
+      <span>Patrón</span>
+    </label>
+    <div class="size-buttons" id="patternButtons">
+      <button type="button" class="size-btn pattern-btn" data-pattern="L">Más limpio</button>
+      <button type="button" class="size-btn pattern-btn active" data-pattern="M">Equilibrio</button>
+      <button type="button" class="size-btn pattern-btn" data-pattern="Q">Robusto</button>
+      <button type="button" class="size-btn pattern-btn" data-pattern="H">Muy robusto</button>
+    </div>
     
     <label class="size-label">
       <span>Tamaño rápido</span>
@@ -218,15 +249,9 @@
     <div class="size-buttons">
       <button type="button" class="size-btn" data-size="80">XS (80px)</button>
       <button type="button" class="size-btn" data-size="150">S (150px)</button>
-      <button type="button" class="size-btn" data-size="300" style="border: 2px solid #0066cc;">M (300px)</button>
+      <button type="button" class="size-btn active" data-size="300">M (300px)</button>
       <button type="button" class="size-btn" data-size="500">L (500px)</button>
     </div>
-    
-    <label for="sizeSlider" class="size-label" style="margin-top: 1rem;">
-      <span>Personalizar</span>
-      <span class="size-value"><span id="sizeLabel">300</span>px</span>
-    </label>
-    <input type="range" id="sizeSlider" min="50" max="800" value="300">
     
     <div class="qr-preview">
       <div id="qrContainer"></div>
@@ -250,30 +275,51 @@
     const qrName = document.getElementById('qrName');
     const darkColor = document.getElementById('darkColor');
     const lightColor = document.getElementById('lightColor');
-    const errorCorrection = document.getElementById('errorCorrection');
-    const sizeSlider = document.getElementById('sizeSlider');
-    const sizeLabel = document.getElementById('sizeLabel');
+    const patternButtons = document.querySelectorAll('.pattern-btn');
+    let currentPattern = 'M';
+    let currentSize = 300;
+    const transparentBg = document.getElementById('transparentBg');
     const qrContainer = document.getElementById('qrContainer');
     const downloadBtn = document.getElementById('downloadBtn');
     const copyBtn = document.getElementById('copyBtn');
-    const sizeButtons = document.querySelectorAll('.size-btn');
+    const sizeButtons = document.querySelectorAll('[data-size]');
     
     function updateSizeButtons(size) {
       sizeButtons.forEach(btn => {
         if (parseInt(btn.dataset.size) === size) {
           btn.classList.add('active');
+          btn.style.border = '2px solid #0066cc';
         } else {
           btn.classList.remove('active');
+          btn.style.border = '1px solid #ddd';
         }
       });
     }
     
     sizeButtons.forEach(btn => {
       btn.addEventListener('click', () => {
-        const size = parseInt(btn.dataset.size);
-        sizeSlider.value = size;
-        sizeLabel.textContent = size;
-        updateSizeButtons(size);
+        currentSize = parseInt(btn.dataset.size);
+        updateSizeButtons(currentSize);
+        generateQR();
+      });
+    });
+    
+    function updatePatternButtons(pattern) {
+      patternButtons.forEach(btn => {
+        if (btn.dataset.pattern === pattern) {
+          btn.classList.add('active');
+          btn.style.border = '2px solid #0066cc';
+        } else {
+          btn.classList.remove('active');
+          btn.style.border = '1px solid #ddd';
+        }
+      });
+    }
+    
+    patternButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentPattern = btn.dataset.pattern;
+        updatePatternButtons(currentPattern);
         generateQR();
       });
     });
@@ -281,37 +327,74 @@
     function generateQR() {
       qrContainer.innerHTML = '';
       const text = qrText.value || 'https://example.com';
-      const size = Math.round(sizeSlider.value);
-      
-      qrCode = new QRCode(qrContainer, {
+      const size = currentSize;
+
+      const tempDiv = document.createElement('div');
+      qrCode = new QRCode(tempDiv, {
         text: text,
         width: size,
         height: size,
         colorDark: darkColor.value,
         colorLight: lightColor.value,
-        correctLevel: QRCode.CorrectLevel[errorCorrection.value]
+        correctLevel: QRCode.CorrectLevel[currentPattern]
       });
+
+      // qrcodejs redondea el canvas hacia abajo según la cantidad de módulos,
+      // así que el tamaño real puede quedar por debajo del pedido. Lo reescalamos
+      // a un canvas del tamaño exacto para que no varíe según el patrón elegido.
+      const rawCanvas = tempDiv.querySelector('canvas');
+      const finalCanvas = document.createElement('canvas');
+      finalCanvas.width = size;
+      finalCanvas.height = size;
+      const ctx = finalCanvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(rawCanvas, 0, 0, size, size);
+      qrContainer.appendChild(finalCanvas);
+
+      if (transparentBg.checked) {
+        makeBackgroundTransparent(finalCanvas);
+      }
     }
     
-    sizeSlider.addEventListener('input', (e) => {
-      const size = Math.round(e.target.value);
-      sizeLabel.textContent = size;
-      updateSizeButtons(size);
-      generateQR();
-    });
+    function hexToRgb(hex) {
+      const n = parseInt(hex.replace('#', ''), 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+    
+    function makeBackgroundTransparent(canvas) {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+      const bg = hexToRgb(lightColor.value);
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === bg.r && data[i + 1] === bg.g && data[i + 2] === bg.b) {
+          data[i + 3] = 0;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
     
     qrText.addEventListener('input', generateQR);
     darkColor.addEventListener('change', generateQR);
     lightColor.addEventListener('change', generateQR);
-    errorCorrection.addEventListener('change', generateQR);
+    transparentBg.addEventListener('change', () => {
+      lightColor.disabled = transparentBg.checked;
+      generateQR();
+    });
     
     downloadBtn.addEventListener('click', () => {
+      const nameValue = qrName.value.trim();
+      if (!nameValue) {
+        alert('Ingresá un nombre para el archivo antes de descargar.');
+        qrName.focus();
+        return;
+      }
       const canvas = qrContainer.querySelector('canvas');
       if (canvas) {
         const link = document.createElement('a');
         link.href = canvas.toDataURL('image/png');
-        const fileName = qrName.value.trim() || 'qr-code';
-        link.download = fileName + '.png';
+        link.download = nameValue + '-qr-hammer.png';
         link.click();
       }
     });
@@ -338,6 +421,7 @@
     
     generateQR();
     updateSizeButtons(300);
+    updatePatternButtons('M');
   </script>
 </body>
 </html>
